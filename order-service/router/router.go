@@ -31,6 +31,21 @@ func SetupRouter(db *sql.DB) *gin.Engine {
 		configureCORS(),
 	)
 
+	type LivenessResponse struct {
+		Message  string `json:"message"`
+		Status   string `json:"status"`
+		DateTime string `json:"datetime"`
+	}
+
+	r.GET("/health/livev2", func(c *gin.Context) {
+		livenessResponse := LivenessResponse{
+			Message:  "Service is alive its version 2.0.0",
+			Status:   "alive livev2",
+			DateTime: time.Now().UTC().Format(time.RFC3339),
+		}
+		api.WriteVerifyResponse(c, http.StatusOK, livenessResponse, nil)
+	})
+
 	r.GET("/health/live", func(c *gin.Context) {
 		api.Success(c, http.StatusOK, gin.H{
 			"status": "alive",
@@ -68,6 +83,8 @@ func SetupRouter(db *sql.DB) *gin.Engine {
 	{
 		orders.POST("", orderController.CreateOrder)
 		orders.GET("", orderController.GetAllOrders)
+		orders.GET("/idempotency/:idempotencyKey", orderController.VerifyIdempotencyKey)
+		orders.GET("/:id/status", orderController.VerifyOrderStatus)
 		orders.GET("/:id", orderController.GetOrderByID)
 		orders.PUT("/:id", orderController.UpdateOrder)
 		orders.DELETE("/:id", orderController.DeleteOrder)

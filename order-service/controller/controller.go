@@ -71,6 +71,27 @@ func (c *OrderController) GetOrderByID(ctx *gin.Context) {
 	api.Success(ctx, http.StatusOK, order)
 }
 
+func (c *OrderController) VerifyOrderStatus(ctx *gin.Context) {
+	id, ok := parseID(ctx)
+	if !ok {
+		return
+	}
+
+	verification, err := c.orderService.VerifyOrderStatus(ctx.Request.Context(), id)
+	api.WriteVerifyResponse(ctx, http.StatusOK, verification, err)
+}
+
+func (c *OrderController) VerifyIdempotencyKey(ctx *gin.Context) {
+	key := strings.TrimSpace(ctx.Param("idempotencyKey"))
+	if key == "" {
+		api.Failure(ctx, http.StatusBadRequest, "MISSING_IDEMPOTENCY_KEY", "idempotency key is required", nil)
+		return
+	}
+
+	verification, err := c.orderService.VerifyIdempotencyKey(ctx.Request.Context(), key)
+	api.WriteVerifyResponse(ctx, http.StatusOK, verification, err)
+}
+
 func (c *OrderController) UpdateOrder(ctx *gin.Context) {
 	id, ok := parseID(ctx)
 	if !ok {

@@ -37,10 +37,24 @@ type Order struct {
 	UpdatedAt      time.Time `json:"updated_at"`
 }
 
+type OrderStatusVerification struct {
+	OrderID string `json:"order_id"`
+	Status  string `json:"status"`
+}
+
+type IdempotencyKeyVerification struct {
+	IdempotencyKey string `json:"idempotency_key"`
+	Exists         bool   `json:"exists"`
+	OrderID        string `json:"order_id,omitempty"`
+	Status         string `json:"status,omitempty"`
+}
+
 type OrderRepository interface {
 	Create(ctx context.Context, order Order) (Order, error)
 	GetAll(ctx context.Context) ([]Order, error)
 	GetByID(ctx context.Context, id string) (Order, error)
+	GetStatusByID(ctx context.Context, id string) (string, error)
+	GetByIdempotencyKey(ctx context.Context, key string) (Order, error)
 	Update(ctx context.Context, id string, order Order) (Order, error)
 	Delete(ctx context.Context, id string) error
 }
@@ -49,6 +63,8 @@ type OrderService interface {
 	Create(ctx context.Context, order Order) (Order, error)
 	GetAll(ctx context.Context) ([]Order, error)
 	GetByID(ctx context.Context, id string) (Order, error)
+	VerifyOrderStatus(ctx context.Context, id string) (OrderStatusVerification, error)
+	VerifyIdempotencyKey(ctx context.Context, key string) (IdempotencyKeyVerification, error)
 	Update(ctx context.Context, id string, order Order) (Order, error)
 	Delete(ctx context.Context, id string) error
 }
@@ -78,6 +94,41 @@ func (s *orderService) GetByID(ctx context.Context, id string) (Order, error) {
 		return Order{}, ErrOrderNotFound
 	}
 	return s.repository.GetByID(ctx, id)
+}
+
+func (s *orderService) VerifyOrderStatus(ctx context.Context, id string) (OrderStatusVerification, error) {
+	if !uuidPattern.MatchString(id) {
+		return OrderStatusVerification{}, ErrOrderNotFound
+	}
+
+	status, err := s.repository.GetStatusByID(ctx, id)
+	if err != nil {
+		return OrderStatusVerification{}, err
+	}
+
+	return OrderStatusVerification{OrderID: id, Status: status}, nil
+}
+
+func (s *orderService) VerifyIdempotencyKey(ctx context.Context, key string) (IdempotencyKeyVerification, error) {
+	key = strings.TrimSpace(key)
+	if key == "" || len(key) > 128 {
+		return IdempotencyKeyVerification{}, fmt.Errorf("%w: idempotency_key is required and must be at most 128 characters", ErrInvalidOrder)
+	}
+
+	order, err := s.repository.GetByIdempotencyKey(ctx, key)
+	if errors.Is(err, ErrOrderNotFound) {
+		return IdempotencyKeyVerification{IdempotencyKey: key, Exists: false}, nil
+	}
+	if err != nil {
+		return IdempotencyKeyVerification{}, err
+	}
+
+	return IdempotencyKeyVerification{
+		IdempotencyKey: key,
+		Exists:         true,
+		OrderID:        order.ID,
+		Status:         order.Status,
+	}, nil
 }
 
 func (s *orderService) Update(ctx context.Context, id string, order Order) (Order, error) {
@@ -138,6 +189,9 @@ func validateOrder(order Order) error {
 	}
 	if strings.TrimSpace(order.IdempotencyKey) == "" || len(order.IdempotencyKey) > 128 {
 		return fmt.Errorf("%w: idempotency_key is required and must be at most 128 characters", ErrInvalidOrder)
+	}
+	if strings.TrimSpace(order.SKU) == "" || len(order.SKU) > 100 {
+		return fmt.Errorf("%w: sku is required and must be at most 100 characters", ErrInvalidOrder)
 	}
 	if len(order.RequestHash) != 64 {
 		return fmt.Errorf("%w: request_hash must be a 64-character SHA-256 value", ErrInvalidOrder)

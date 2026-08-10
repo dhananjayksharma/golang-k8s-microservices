@@ -21,6 +21,14 @@ func VerifiedSource(c *gin.Context, status int, source string, verified bool, re
 	})
 }
 
+func WriteVerifyResponse(c *gin.Context, status int, data any, err error) {
+	if err != nil {
+		ServiceError(c, err)
+		return
+	}
+	c.JSON(status, Response{Kind: ResponseKindStandard, Data: data, Meta: requestMeta(c)})
+}
+
 func NoContent(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
