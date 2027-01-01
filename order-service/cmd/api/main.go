@@ -4,7 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"go/ast"
+	"go/token"
 	"log"
+	"log/slog"
 	"net/http"
 	"order-service/database"
 	"order-service/internal/cache"
@@ -16,11 +19,51 @@ import (
 	"time"
 
 	"github.com/spf13/viper"
+	"golang.org/x/tools/go/analysis"
+	"golang.org/x/tools/go/analysis/singlechecker"
 )
 
 const shutdownTimeout = 10 * time.Second
 
+var Analyzer = &analysis.Analyzer{
+	Name: "writelogslint",
+	Doc:  `requires "write-logs" to be defined as a constant`,
+	Run: func(pass *analysis.Pass) (any, error) {
+		for _, file := range pass.Files {
+			ast.Inspect(file, func(n ast.Node) bool {
+				lit, ok := n.(*ast.BasicLit)
+				if !ok || lit.Kind != token.STRING {
+					return true
+				}
+
+				if lit.Value == `"write-logs"` {
+					pass.Reportf(
+						lit.Pos(),
+						`define const for "write-logs"`,
+					)
+				}
+
+				return true
+			})
+		}
+
+		return nil, nil
+	},
+}
+
 func main() {
+	singlechecker.Main(Analyzer)
+	// 1. Initialize a structured JSON logger writing to standard output
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
+		Level: slog.LevelInfo, // Set minimum logging level (Debug, Info, Warn, Error)
+	}))
+
+	// 2. Set it as the global logger (optional, allows using slog.Info directly)
+	slog.SetDefault(logger)
+
+	// 3. Simple log messages
+	slog.Info("Application is starting up...")
+
 	viper.AutomaticEnv()
 	_ = viper.BindEnv("ORDER_PORT")
 
@@ -28,6 +71,9 @@ func main() {
 	if port == "" {
 		port = "8081"
 	}
+
+	// 4. Structured logs with key-value pairs (strongly typed or loose attributes)
+	slog.Info("Server initializing", "port", port, "environment", "production")
 
 	db, err := database.OpenPostgres()
 	if err != nil {

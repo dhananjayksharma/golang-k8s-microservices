@@ -1,0 +1,12 @@
+linters:
+  enable:
+    - goconst
+    - errcheck
+    - govet
+    - staticcheck
+    - unused
+
+linters-settings:
+  goconst:
+    min-len: 2
+    min-occurrences: 2

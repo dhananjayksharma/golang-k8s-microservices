@@ -3,80 +3,582 @@ openapi: 3.0.3
 info:
   title: Order Service API
   version: 1.0.0
-  description: REST API for creating and managing orders.
+  description: API contract for order-service
 
 servers:
   - url: http://localhost:8081
-    description: Local Order Service
+    description: Local development server
 
 tags:
   - name: Health
   - name: Orders
 
+paths:
+  /health/livev2:
+    get:
+      tags:
+        - Health
+      operationId: getLivenessverv2
+      summary: Liveness check version v2
+      responses:
+        "200":
+          description: Service is alive version v2
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LivenessResponse"
+
+  /health/live:
+    get:
+      tags:
+        - Health
+      operationId: getLiveness
+      summary: Liveness check
+      responses:
+        "200":
+          description: Service is alive
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StandardResponse"
+
+  /health/ready:
+    get:
+      tags:
+        - Health
+      operationId: getReadiness
+      summary: Readiness check
+      responses:
+        "200":
+          description: Service is ready
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StandardResponse"
+
+        "503":
+          description: Service dependency is not ready
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /orders:
+    post:
+      tags:
+        - Orders
+      operationId: createOrder
+      summary: Create an order
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateOrderRequest"
+
+      responses:
+        "201":
+          description: Order created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderResponse"
+
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+        "409":
+          description: Idempotency conflict
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    get:
+      tags:
+        - Orders
+      operationId: listOrders
+      summary: List orders
+
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+
+      responses:
+        "200":
+          description: Orders returned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderListResponse"
+
+  /orders/{id}/verify-status:
+    get:
+      operationId: verifyOrderStatus
+      summary: Verify order status
+      tags:
+        - Orders
+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+
+      responses:
+        "200":
+          description: Order status verified
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VerifyResponse"
+
+        "404":
+          description: Order not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /orders/verify-idempotency-key:
+    get:
+      operationId: verifyIdempotencyKey
+      summary: Verify idempotency key
+      tags:
+        - Orders
+
+      parameters:
+        - name: idempotency_key
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+          example: order-20260810-001
+
+      responses:
+        "200":
+          description: Idempotency key verification result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VerifyResponse"
+
+        "400":
+          description: Invalid idempotency key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /orders/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+
+    get:
+      tags:
+        - Orders
+      operationId: getOrderByID
+      summary: Get order by ID
+
+      responses:
+        "200":
+          description: Order returned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderResponse"
+
+        "404":
+          description: Order not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    put:
+      tags:
+        - Orders
+      operationId: updateOrder
+      summary: Update order
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateOrderRequest"
+
+      responses:
+        "200":
+          description: Order updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderResponse"
+
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+        "404":
+          description: Order not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    delete:
+      tags:
+        - Orders
+      operationId: deleteOrder
+      summary: Delete order
+
+      responses:
+        "204":
+          description: Order deleted
+
+        "404":
+          description: Order not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
 components:
   schemas:
-    ResponseKind:
-      type: string
-      enum:
-        - standard
-        - error
-        - verify_source
+    CreateOrderRequest:
+      type: object
+      required:
+        - customer_id
+        - idempotency_key
+        - sku
+        - quantity
+        - unit_price
+        - currency
+
+      properties:
+        customer_id:
+          type: string
+          format: uuid
+
+        idempotency_key:
+          type: string
+          example: order-20260810-001
+
+        sku:
+          type: string
+          example: MOUSE-001
+
+        quantity:
+          type: integer
+          minimum: 1
+          example: 2
+
+        unit_price:
+          type: integer
+          format: int64
+          minimum: 1
+          example: 299900
+
+        currency:
+          type: string
+          minLength: 3
+          maxLength: 3
+          example: INR
+
+        tax_amount:
+          type: integer
+          format: int64
+          minimum: 0
+          default: 0
+
+        shipping_amount:
+          type: integer
+          format: int64
+          minimum: 0
+          default: 0
+
+    UpdateOrderRequest:
+      type: object
+
+      properties:
+        sku:
+          type: string
+          example: MOUSE-001
+
+        quantity:
+          type: integer
+          minimum: 1
+
+        unit_price:
+          type: integer
+          format: int64
+          minimum: 1
+
+        currency:
+          type: string
+          minLength: 3
+          maxLength: 3
+
+        tax_amount:
+          type: integer
+          format: int64
+          minimum: 0
+
+        shipping_amount:
+          type: integer
+          format: int64
+          minimum: 0
+
+    Order:
+      type: object
+
+      properties:
+        id:
+          type: string
+          format: uuid
+
+        customer_id:
+          type: string
+          format: uuid
+
+        idempotency_key:
+          type: string
+
+        sku:
+          type: string
+
+        request_hash:
+          type: string
+
+        quantity:
+          type: integer
+
+        unit_price:
+          type: integer
+          format: int64
+
+        status:
+          type: string
+          enum:
+            - PENDING
+            - CONFIRMED
+            - CANCELLED
+
+        currency:
+          type: string
+
+        subtotal:
+          type: integer
+          format: int64
+
+        tax_amount:
+          type: integer
+          format: int64
+
+        shipping_amount:
+          type: integer
+          format: int64
+
+        total_amount:
+          type: integer
+          format: int64
+
+        version:
+          type: integer
+          format: int64
+
+        created_at:
+          type: string
+          format: date-time
+
+        updated_at:
+          type: string
+          format: date-time
 
     ResponseMeta:
       type: object
+
       properties:
         request_id:
           type: string
-          format: uuid
+
         limit:
           type: integer
-          minimum: 1
+
         offset:
           type: integer
-          minimum: 0
+
         count:
           type: integer
-          minimum: 0
 
     ErrorDetail:
       type: object
       required:
         - code
         - message
+
       properties:
         code:
           type: string
           example: INVALID_REQUEST
+
         message:
           type: string
-          example: Request validation failed
-        details:
-          type: object
-          additionalProperties: true
+          example: invalid request body
+
+    LivenessResponse:
+      type: object
+      
+      properties:
+        kind:
+          type: string
+          example: standard
+        message:
+          type: string
+          example: Service is alive
+        status:
+          type: string
+          example: alive 
+        date_time:   
+          type: string
+          format: date-time
+ 
+    StandardResponse:
+      type: object
+
+      properties:
+        kind:
+          type: string
+          example: standard
+
+        data:
+          nullable: true
+
+        meta:
+          $ref: "#/components/schemas/ResponseMeta"
+
+    OrderResponse:
+      type: object
+
+      properties:
+        kind:
+          type: string
+          example: standard
+
+        data:
+          $ref: "#/components/schemas/Order"
+
+        meta:
+          $ref: "#/components/schemas/ResponseMeta"
+
+    OrderListData:
+      type: object
+
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Order"
+
+    OrderListResponse:
+      type: object
+
+      properties:
+        kind:
+          type: string
+          example: standard
+
+        data:
+          $ref: "#/components/schemas/OrderListData"
+
+        meta:
+          $ref: "#/components/schemas/ResponseMeta"
+
+    ErrorResponse:
+      type: object
+
+      properties:
+        kind:
+          type: string
+          example: error
+
+        error:
+          $ref: "#/components/schemas/ErrorDetail"
+
+        meta:
+          $ref: "#/components/schemas/ResponseMeta"
+    
+    VerifyResponse:
+      type: object
+      required:
+        - kind
+        - verify_source
+
+      properties:
+        kind:
+          type: string
+          example: verify_source
+
+        verify_source:
+          $ref: "#/components/schemas/VerifySource"
+
+        meta:
+          $ref: "#/components/schemas/ResponseMeta"
 
     VerifySource:
       type: object
       required:
         - source
         - verified
+
       properties:
         source:
           type: string
+          example: order_status
+
         verified:
           type: boolean
+          example: true
 
-    APIResponse:
-      type: object
-      required:
-        - kind
-      properties:
-        kind:
-          $ref: "#/components/schemas/ResponseKind"
-        data:
+        value:
+          type: string
           nullable: true
-        error:
-          $ref: "#/components/schemas/ErrorDetail"
-        verify_source:
-          $ref: "#/components/schemas/VerifySource"
-        meta:
-          $ref: "#/components/schemas/ResponseMeta"
+          example: CONFIRMED

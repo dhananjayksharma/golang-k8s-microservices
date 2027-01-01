@@ -32,3 +32,6 @@ go test ./...
 ```
 
 The build environment used to package this archive has Go 1.23.2, while these modules declare Go 1.24.1 and Go 1.25.1. Full compilation therefore needs to be run in the project's configured Go versions.
+
+
+dbeaver -nosplash -task "runningDBeaver"

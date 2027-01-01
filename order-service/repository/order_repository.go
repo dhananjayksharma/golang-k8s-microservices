@@ -111,6 +111,37 @@ func (r *PostgresOrderRepository) GetByID(ctx context.Context, id string) (servi
 	return order, nil
 }
 
+func (r *PostgresOrderRepository) GetStatusByID(ctx context.Context, id string) (string, error) {
+	const query = `SELECT status::text FROM orders WHERE id = $1::uuid`
+
+	var status string
+	if err := r.db.QueryRowContext(ctx, query, id).Scan(&status); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", service.ErrOrderNotFound
+		}
+		return "", fmt.Errorf("get order status %s: %w", id, err)
+	}
+	return status, nil
+}
+
+func (r *PostgresOrderRepository) GetByIdempotencyKey(ctx context.Context, key string) (service.Order, error) {
+	const query = `
+		SELECT id, customer_id, idempotency_key, request_hash, sku, quantity, unit_price,
+			status::text, currency, subtotal, tax_amount, shipping_amount, total_amount,
+			version, created_at, updated_at
+		FROM orders
+		WHERE idempotency_key = $1`
+
+	order, err := scanOrder(r.db.QueryRowContext(ctx, query, key))
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return service.Order{}, service.ErrOrderNotFound
+		}
+		return service.Order{}, fmt.Errorf("get order by idempotency key: %w", err)
+	}
+	return order, nil
+}
+
 func (r *PostgresOrderRepository) Update(ctx context.Context, id string, order service.Order) (service.Order, error) {
 	const query = `
 		UPDATE orders
@@ -124,7 +155,7 @@ func (r *PostgresOrderRepository) Update(ctx context.Context, id string, order s
 			total_amount = $9,
 			version = version + 1
 		WHERE id = $1::uuid
-		RETURNING id, customer_id, idempotency_key, request_hash, quantity, unit_price,
+		RETURNING id, customer_id, idempotency_key, request_hash, sku, quantity, unit_price,
 			status::text, currency, subtotal, tax_amount, shipping_amount, total_amount,
 			version, created_at, updated_at`
 

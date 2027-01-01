@@ -77,9 +77,11 @@ curl -X POST http://localhost:8081/orders/ \
 
 ## API endpoints
 
-- `POST /orders/`
-- `GET /orders/`
+- `POST /orders`
+- `GET /orders`
 - `GET /orders/:id`
+- `GET /orders/:id/status` (`verifyOrderStatus`)
+- `GET /orders/idempotency/:idempotencyKey` (`verifyIdempotencyKey`)
 - `PUT /orders/:id`
 - `DELETE /orders/:id`
 - `GET /health/live`
@@ -104,7 +106,7 @@ See `docs/SERVICE_COMMUNICATION.md`. Order Service keeps `database/sql` and does
 
 ## Unified response contract
 
-All JSON endpoints now use the OpenAPI contract in `docs/openapi.yaml`.
+All JSON endpoints use the OpenAPI contract in `internal/openapi/openapi.yaml`.
 
 ```json
 {
@@ -115,3 +117,74 @@ All JSON endpoints now use the OpenAPI contract in `docs/openapi.yaml`.
 ```
 
 Errors use `kind=error` with `error.code` and `error.message`. Load tests have been updated to read order fields from `data`.
+
+
+## Verification endpoints
+
+Verify the current status for an order:
+
+```bash
+curl -s http://localhost:8081/orders/11111111-1111-4111-8111-111111111111/status
+```
+
+Example response:
+
+```json
+{
+  "kind": "standard",
+  "data": {
+    "order_id": "11111111-1111-4111-8111-111111111111",
+    "status": "PENDING"
+  },
+  "meta": {
+    "request_id": "..."
+  }
+}
+```
+
+Verify whether an idempotency key has already been used:
+
+```bash
+curl -s http://localhost:8081/orders/idempotency/mouse-order-0011
+```
+
+When the key exists:
+
+```json
+{
+  "kind": "standard",
+  "data": {
+    "idempotency_key": "mouse-order-0011",
+    "exists": true,
+    "order_id": "11111111-1111-4111-8111-111111111111",
+    "status": "PENDING"
+  },
+  "meta": {
+    "request_id": "..."
+  }
+}
+```
+
+An unused key returns HTTP 200 with `exists: false`; this keeps the verification endpoint easy to use without treating an unused key as an API error.
+
+## OpenAPI / Swagger
+
+Validate and regenerate models after contract changes:
+
+```bash
+go generate ./internal/openapi
+```
+
+Run Swagger UI from the service directory:
+
+```bash
+docker run --rm \
+  --name order-swagger-ui-v1 \
+  -p 8088:8080 \
+  -e SWAGGER_JSON=/spec/openapi.yaml \
+  -v "$PWD/order-service/cmd/api/openapi.yaml:/spec/openapi.yaml:ro" \
+  docker.swagger.io/swaggerapi/swagger-ui
+
+```
+
+Open `http://localhost:8088`.

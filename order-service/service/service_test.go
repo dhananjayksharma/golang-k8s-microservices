@@ -49,6 +49,23 @@ func (r *fakeOrderRepository) GetByID(_ context.Context, id string) (Order, erro
 	return order, nil
 }
 
+func (r *fakeOrderRepository) GetStatusByID(_ context.Context, id string) (string, error) {
+	order, ok := r.orders[id]
+	if !ok {
+		return "", ErrOrderNotFound
+	}
+	return order.Status, nil
+}
+
+func (r *fakeOrderRepository) GetByIdempotencyKey(_ context.Context, key string) (Order, error) {
+	for _, order := range r.orders {
+		if order.IdempotencyKey == key {
+			return order, nil
+		}
+	}
+	return Order{}, ErrOrderNotFound
+}
+
 func (r *fakeOrderRepository) Update(_ context.Context, id string, update Order) (Order, error) {
 	current, ok := r.orders[id]
 	if !ok {
@@ -74,6 +91,7 @@ func validOrder() Order {
 	return Order{
 		CustomerID:     customerID,
 		IdempotencyKey: "create-order-001",
+		SKU:            "MOUSE-001",
 		Quantity:       2,
 		UnitPrice:      149900,
 		Currency:       "inr",
@@ -94,7 +112,7 @@ func TestOrderService_Create_Success(t *testing.T) {
 	if created.ID != orderID {
 		t.Fatalf("Create() ID = %q, want %q", created.ID, orderID)
 	}
-	if created.Currency != "INR" || created.Status != "PENDING" || created.Version != 1 {
+	if created.Currency != CurrencyINR || created.Status != StatusPending || created.Version != 1 {
 		t.Fatalf("Create() defaults not applied: %+v", created)
 	}
 	if created.Subtotal != 299800 {
@@ -123,7 +141,7 @@ func TestOrderService_Create_ForwardsNormalizedOrder(t *testing.T) {
 		t.Fatalf("Create() unexpected error: %v", err)
 	}
 
-	if received.Currency != "INR" || received.Status != "PENDING" {
+	if received.Currency != CurrencyINR || received.Status != StatusPending || received.Version != 1 {
 		t.Fatalf("repository received unnormalized order: %+v", received)
 	}
 	if received.Subtotal != 299800 || received.TotalAmount != 358764 {
@@ -219,5 +237,51 @@ func TestOrderService_CRUD(t *testing.T) {
 	}
 	if _, err := svc.GetByID(ctx, created.ID); !errors.Is(err, ErrOrderNotFound) {
 		t.Fatalf("GetByID(deleted) error = %v, want ErrOrderNotFound", err)
+	}
+}
+
+func TestOrderService_VerifyOrderStatus(t *testing.T) {
+	repo := newFakeOrderRepository()
+	svc := NewOrderService(repo)
+	ctx := context.Background()
+
+	created, err := svc.Create(ctx, validOrder())
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+
+	verification, err := svc.VerifyOrderStatus(ctx, created.ID)
+	if err != nil {
+		t.Fatalf("VerifyOrderStatus() error = %v", err)
+	}
+	if verification.OrderID != created.ID || verification.Status != StatusPending {
+		t.Fatalf("VerifyOrderStatus() = %+v", verification)
+	}
+}
+
+func TestOrderService_VerifyIdempotencyKey(t *testing.T) {
+	repo := newFakeOrderRepository()
+	svc := NewOrderService(repo)
+	ctx := context.Background()
+
+	created, err := svc.Create(ctx, validOrder())
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+
+	found, err := svc.VerifyIdempotencyKey(ctx, created.IdempotencyKey)
+	if err != nil {
+		t.Fatalf("VerifyIdempotencyKey(found) error = %v", err)
+	}
+	if !found.Exists || found.OrderID != created.ID || found.Status != StatusPending {
+		t.Fatalf("VerifyIdempotencyKey(found) = %+v", found)
+	}
+
+	missing, err := svc.VerifyIdempotencyKey(ctx, "missing-key")
+	if err != nil {
+		t.Fatalf("VerifyIdempotencyKey(missing) error = %v", err)
+	}
+	if missing.Exists || missing.IdempotencyKey != "missing-key" {
+		t.Fatalf("VerifyIdempotencyKey(missing) = %+v", missing)
 	}
 }
