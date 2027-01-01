@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"os"
 	"time"
 
@@ -58,14 +59,18 @@ func (c *ResultConsumer) Run(ctx context.Context) error {
 		case m := <-msgs:
 			var evt InventoryResult
 			if err := json.Unmarshal(m.Body, &evt); err != nil {
-				m.Nack(false, false)
+				if err := m.Nack(false, false); err != nil {
+					slog.Error("failed to nack message", "error", err)
+				}
 				continue
 			}
 			seenKey := "events:processed:" + evt.EventID
 			if c.redis != nil {
 				ok, err := c.redis.SetNX(ctx, seenKey, "1", 24*time.Hour).Result()
 				if err == nil && !ok {
-					m.Ack(false)
+					if err := m.Ack(false); err != nil {
+						slog.Error("failed to nack message", "error", err)
+					}
 					continue
 				}
 			}
@@ -74,10 +79,16 @@ func (c *ResultConsumer) Run(ctx context.Context) error {
 				status = "CANCELLED"
 			}
 			if _, err := c.db.ExecContext(ctx, "UPDATE orders SET status=$2, version=version+1 WHERE id=$1::uuid", evt.OrderID, status); err != nil {
-				m.Nack(false, true)
+
+				if err := m.Nack(false, true); err != nil {
+					slog.Error("failed to nack message", "error", err)
+				}
 				continue
 			}
-			m.Ack(false)
+
+			if err := m.Ack(false); err != nil {
+				slog.Error("failed to nack message", "error", err)
+			}
 		}
 	}
 }

@@ -179,10 +179,12 @@ Run Swagger UI from the service directory:
 
 ```bash
 docker run --rm \
+  --name order-swagger-ui-v1 \
   -p 8088:8080 \
   -e SWAGGER_JSON=/spec/openapi.yaml \
-  -v "$PWD/internal/openapi:/spec:ro" \
+  -v "$PWD/order-service/cmd/api/openapi.yaml:/spec/openapi.yaml:ro" \
   docker.swagger.io/swaggerapi/swagger-ui
+
 ```
 
 Open `http://localhost:8088`.

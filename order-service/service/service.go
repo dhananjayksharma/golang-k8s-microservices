@@ -16,6 +16,50 @@ var (
 	ErrInvalidOrder  = errors.New("invalid order")
 )
 
+const (
+	// Order statuses
+	StatusPending   = "PENDING"
+	StatusConfirmed = "CONFIRMED"
+	StatusCancelled = "CANCELLED"
+	StatusShipped   = "SHIPPED"
+	StatusDelivered = "DELIVERED"
+)
+
+const (
+	// Order events
+	EventOrderCreated   = "order.created"
+	EventOrderConfirmed = "order.confirmed"
+	EventOrderCancelled = "order.cancelled"
+	EventOrderShipped   = "order.shipped"
+	EventOrderDelivered = "order.delivered"
+)
+
+const (
+	// Order routing keys
+	RoutingOrderCreated   = "order.created"
+	RoutingOrderConfirmed = "order.confirmed"
+	RoutingOrderCancelled = "order.cancelled"
+	RoutingOrderShipped   = "order.shipped"
+	RoutingOrderDelivered = "order.delivered"
+)
+const (
+	// Inventory routing keys
+	RoutingInventoryReserved = "inventory.reserved"
+	RoutingInventoryRejected = "inventory.rejected"
+)
+
+const (
+	// Exchange names
+	ExchangeOrders = "orders"
+
+	TableOrders = "orders"
+)
+const (
+	CurrencyINR = "INR"
+	CurrencyUSD = "USD"
+	CurrencyEUR = "EUR"
+)
+
 var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$`)
 
 type Order struct {
@@ -152,11 +196,11 @@ func (s *orderService) Delete(ctx context.Context, id string) error {
 func normalizeForCreate(order Order) Order {
 	order.Currency = strings.ToUpper(strings.TrimSpace(order.Currency))
 	if order.Currency == "" {
-		order.Currency = "INR"
+		order.Currency = CurrencyINR
 	}
 	order.Status = strings.ToUpper(strings.TrimSpace(order.Status))
 	if order.Status == "" {
-		order.Status = "PENDING"
+		order.Status = StatusPending
 	}
 	order.Subtotal = int64(order.Quantity) * order.UnitPrice
 	order.TotalAmount = order.Subtotal + order.TaxAmount + order.ShippingAmount

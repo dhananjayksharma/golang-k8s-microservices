@@ -2,6 +2,7 @@ package controller
 
 import (
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -24,6 +25,8 @@ func NewOrderController(orderService service.OrderService) OrderController {
 }
 
 func (c *OrderController) CreateOrder(ctx *gin.Context) {
+
+	slog.Info("write-logs", "event", "incoming request to create order")
 	var order service.Order
 	if err := ctx.ShouldBindJSON(&order); err != nil {
 		api.Failure(ctx, http.StatusBadRequest, "INVALID_REQUEST", "invalid request body", map[string]any{"cause": err.Error()})
@@ -45,19 +48,23 @@ func (c *OrderController) CreateOrder(ctx *gin.Context) {
 		fmt.Printf("publish order.created event: %v\n", err)
 	}
 
+	slog.Info("write-logs", "event", event)
 	api.Success(ctx, http.StatusCreated, created)
 }
 
 func (c *OrderController) GetAllOrders(ctx *gin.Context) {
+	slog.Info("write-logs", "event", "incoming request to get all orders")
 	orders, err := c.orderService.GetAll(ctx.Request.Context())
 	if err != nil {
 		api.ServiceError(ctx, err)
 		return
 	}
+	slog.Info("write-logs", "event", "retrieved all orders")
 	api.Success(ctx, http.StatusOK, orders)
 }
 
 func (c *OrderController) GetOrderByID(ctx *gin.Context) {
+	slog.Info("write-logs", "event", "incoming request to get order by ID")
 	id, ok := parseID(ctx)
 	if !ok {
 		return
@@ -68,16 +75,19 @@ func (c *OrderController) GetOrderByID(ctx *gin.Context) {
 		api.ServiceError(ctx, err)
 		return
 	}
+	slog.Info("write-logs", "event", "retrieved order by ID")
 	api.Success(ctx, http.StatusOK, order)
 }
 
 func (c *OrderController) VerifyOrderStatus(ctx *gin.Context) {
+	slog.Info("write-logs", "event", "incoming request to verify order status")
 	id, ok := parseID(ctx)
 	if !ok {
 		return
 	}
 
 	verification, err := c.orderService.VerifyOrderStatus(ctx.Request.Context(), id)
+	slog.Info("write-logs", "event", "verified order status")
 	api.WriteVerifyResponse(ctx, http.StatusOK, verification, err)
 }
 

@@ -112,7 +112,7 @@ func TestOrderService_Create_Success(t *testing.T) {
 	if created.ID != orderID {
 		t.Fatalf("Create() ID = %q, want %q", created.ID, orderID)
 	}
-	if created.Currency != "INR" || created.Status != "PENDING" || created.Version != 1 {
+	if created.Currency != CurrencyINR || created.Status != StatusPending || created.Version != 1 {
 		t.Fatalf("Create() defaults not applied: %+v", created)
 	}
 	if created.Subtotal != 299800 {
@@ -141,7 +141,7 @@ func TestOrderService_Create_ForwardsNormalizedOrder(t *testing.T) {
 		t.Fatalf("Create() unexpected error: %v", err)
 	}
 
-	if received.Currency != "INR" || received.Status != "PENDING" {
+	if received.Currency != CurrencyINR || received.Status != StatusPending || received.Version != 1 {
 		t.Fatalf("repository received unnormalized order: %+v", received)
 	}
 	if received.Subtotal != 299800 || received.TotalAmount != 358764 {
@@ -254,7 +254,7 @@ func TestOrderService_VerifyOrderStatus(t *testing.T) {
 	if err != nil {
 		t.Fatalf("VerifyOrderStatus() error = %v", err)
 	}
-	if verification.OrderID != created.ID || verification.Status != "PENDING" {
+	if verification.OrderID != created.ID || verification.Status != StatusPending {
 		t.Fatalf("VerifyOrderStatus() = %+v", verification)
 	}
 }
@@ -273,7 +273,7 @@ func TestOrderService_VerifyIdempotencyKey(t *testing.T) {
 	if err != nil {
 		t.Fatalf("VerifyIdempotencyKey(found) error = %v", err)
 	}
-	if !found.Exists || found.OrderID != created.ID || found.Status != "PENDING" {
+	if !found.Exists || found.OrderID != created.ID || found.Status != StatusPending {
 		t.Fatalf("VerifyIdempotencyKey(found) = %+v", found)
 	}
 

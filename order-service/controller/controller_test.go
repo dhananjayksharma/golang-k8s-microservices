@@ -17,8 +17,7 @@ func TestWriteVerifyResponseSuccess(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	ctx, _ := gin.CreateTestContext(recorder)
 	ctx.Set("request_id", "request-verify-1")
-
-	writeVerifyResponse(ctx, service.OrderStatusVerification{
+	api.WriteVerifyResponse(ctx, http.StatusOK, service.OrderStatusVerification{
 		OrderID: "11111111-1111-4111-8111-111111111111",
 		Status:  "PENDING",
 	}, nil)
@@ -41,7 +40,7 @@ func TestWriteVerifyResponseError(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	ctx, _ := gin.CreateTestContext(recorder)
 
-	writeVerifyResponse(ctx, nil, service.ErrOrderNotFound)
+	api.WriteVerifyResponse(ctx, http.StatusNotFound, service.OrderStatusVerification{}, service.ErrOrderNotFound)
 
 	if recorder.Code != http.StatusNotFound {
 		t.Fatalf("expected status %d, got %d", http.StatusNotFound, recorder.Code)
